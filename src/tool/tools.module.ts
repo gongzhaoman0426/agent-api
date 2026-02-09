@@ -6,6 +6,7 @@ import { ToolExplorerToolkit } from './toolkits/tool-explorer-toolkit';
 import { KnowledgeBaseToolkit } from './toolkits/knowledge-base-toolkit';
 import { KnowledgeBaseExplorerToolkit } from './toolkits/knowledge-base-explorer-toolkit';
 import { WorkflowToolkit } from './toolkits/workflow-toolkit';
+import { FeishuBitableToolkit } from './toolkits/feishu-bitable-toolkit';
 import { ToolkitsController } from './toolkits.controller';
 import { ToolkitsService } from './toolkits.service';
 import { ToolsService } from './tools.service';
@@ -24,6 +25,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     KnowledgeBaseToolkit,
     KnowledgeBaseExplorerToolkit,
     WorkflowToolkit,
+    FeishuBitableToolkit,
   ],
   exports: [ToolsService, ToolkitsService],
 })
