@@ -1,12 +1,21 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 
 const prisma = new PrismaClient();
+
+function toAuthEmail(username: string) {
+  const encodedUsername = Buffer.from(username).toString('base64url');
+  return `${encodedUsername}@agent.local`;
+}
 
 async function main() {
   console.log('开始播种数据...');
 
   // 清理现有数据（按外键依赖顺序删除）
+  await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
+  await prisma.verification.deleteMany();
   await prisma.chatMessage.deleteMany();
   await prisma.chatSession.deleteMany();
   await prisma.agentTool.deleteMany();
@@ -30,16 +39,40 @@ async function main() {
 
   const hashedPassword = await bcrypt.hash('123456', 10);
 
-  await prisma.user.create({
+  const demoUser = await prisma.user.create({
     data: {
+      email: toAuthEmail('demo'),
+      name: 'demo',
       username: 'demo',
+      displayUsername: 'demo',
+    },
+  });
+
+  await prisma.account.create({
+    data: {
+      id: randomUUID(),
+      providerId: 'credential',
+      accountId: demoUser.id,
+      userId: demoUser.id,
       password: hashedPassword,
     },
   });
 
-  await prisma.user.create({
+  const adminUser = await prisma.user.create({
     data: {
+      email: toAuthEmail('admin'),
+      name: 'admin',
       username: 'admin',
+      displayUsername: 'admin',
+    },
+  });
+
+  await prisma.account.create({
+    data: {
+      id: randomUUID(),
+      providerId: 'credential',
+      accountId: adminUser.id,
+      userId: adminUser.id,
       password: hashedPassword,
     },
   });

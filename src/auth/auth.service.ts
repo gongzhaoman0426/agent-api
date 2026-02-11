@@ -1,77 +1,64 @@
-import {
-  Injectable,
-  ConflictException,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcryptjs';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { bearer, username } from 'better-auth/plugins';
+import bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { RegisterDto, LoginDto } from './auth.type';
 
 @Injectable()
 export class AuthService {
+  private readonly auth: any;
+
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
-  ) {}
-
-  async register(registerDto: RegisterDto) {
-    // 检查用户名是否已存在
-    const existing = await this.prisma.user.findUnique({
-      where: { username: registerDto.username },
-    });
-    if (existing) {
-      throw new ConflictException('用户名已存在');
-    }
-
-    // 哈希密码
-    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-
-    // 创建用户
-    const user = await this.prisma.user.create({
-      data: {
-        username: registerDto.username,
-        password: hashedPassword,
+    private readonly configService: ConfigService,
+  ) {
+    this.auth = betterAuth({
+      baseURL:
+        this.configService.get<string>('BETTER_AUTH_URL') ||
+        `http://localhost:${process.env.PORT || 3001}`,
+      basePath: '/api/auth',
+      secret:
+        this.configService.get<string>('BETTER_AUTH_SECRET') ||
+        this.configService.get<string>('JWT_SECRET') ||
+        'default-better-auth-secret',
+      database: prismaAdapter(this.prisma, {
+        provider: 'postgresql',
+      }),
+      trustedOrigins: this.getTrustedOrigins(),
+      emailAndPassword: {
+        enabled: true,
+        minPasswordLength: 6,
+        password: {
+          hash: async (password) => bcrypt.hash(password, 10),
+          verify: async ({ hash, password }) => bcrypt.compare(password, hash),
+        },
       },
+      plugins: [
+        username({
+          usernameNormalization: false,
+        }),
+        bearer(),
+      ],
     });
-
-    // 签发 JWT
-    const payload = { sub: user.id, username: user.username };
-    return {
-      access_token: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        username: user.username,
-      },
-    };
   }
 
-  async login(loginDto: LoginDto) {
-    // 查找用户
-    const user = await this.prisma.user.findUnique({
-      where: { username: loginDto.username },
-    });
-    if (!user) {
-      throw new UnauthorizedException('用户名或密码错误');
-    }
+  get betterAuth() {
+    return this.auth;
+  }
 
-    // 验证密码
-    const isPasswordValid = await bcrypt.compare(
-      loginDto.password,
-      user.password,
-    );
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('用户名或密码错误');
-    }
+  async getSessionByHeaders(headers: Headers) {
+    return this.auth.api.getSession({ headers });
+  }
 
-    // 签发 JWT
-    const payload = { sub: user.id, username: user.username };
-    return {
-      access_token: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        username: user.username,
-      },
-    };
+  private getTrustedOrigins() {
+    const origins = this.configService
+      .get<string>('BETTER_AUTH_TRUSTED_ORIGINS')
+      ?.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
+    return origins && origins.length > 0 ? origins : ['http://localhost:5179'];
   }
 }

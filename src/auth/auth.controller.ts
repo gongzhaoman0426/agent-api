@@ -1,21 +1,20 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { All, Controller, Req, Res } from '@nestjs/common';
+import { toNodeHandler } from 'better-auth/node';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { RegisterDto, LoginDto } from './auth.type';
 import { Public } from './jwt-auth.guard';
 
+@Public()
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  private readonly handler: ReturnType<typeof toNodeHandler>;
 
-  @Public()
-  @Post('register')
-  async register(@Body() registerDto: RegisterDto) {
-    return this.authService.register(registerDto);
+  constructor(private readonly authService: AuthService) {
+    this.handler = toNodeHandler(this.authService.betterAuth);
   }
 
-  @Public()
-  @Post('login')
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  @All('*')
+  async handleAuth(@Req() req: Request, @Res() res: Response) {
+    await this.handler(req, res);
   }
 }
